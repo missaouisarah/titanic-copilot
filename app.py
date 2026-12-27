@@ -109,16 +109,27 @@ best = res["best"]
 
 st.title("Et si le Titanic avait eu un copilote moderne ?")
 st.caption("Simulation rétrospective : le système ne prétend pas avoir existé en 1912. Les paramètres marqués (hyp.) sont des hypothèses de modélisation.")
+def delta(a, b, unit="", pct=False):
+    return f"{a - b:+.1f}{unit}"
+
+
+# Bandeau de résultats : visible quel que soit l'onglet, se met à jour à chaque changement de paramètre
+if best:
+    b_ = st.columns(5)
+    b_[0].metric("Route retenue", best["route"])
+    b_[1].metric("Durée du plan", f"{best['hours']:.1f} h", delta(best["hours"], hist_plan["hours"], " h vs historique"), delta_color="inverse")
+    b_[2].metric("Charbon du plan", f"{best['coal_t']:.0f} t", delta(best["coal_t"], hist_plan["coal_t"], " t"), delta_color="inverse")
+    b_[3].metric("Risque du plan", f"{best['risk_mean'] * 100:.2f} %", f"{(best['risk_mean'] - hist_plan['risk_mean']) * 100:+.2f} pt vs historique", delta_color="inverse")
+    b_[4].metric("Vitesse moyenne", f"{np.mean(best['speeds']):.1f} nœuds")
+else:
+    st.error("Aucun plan ne respecte toutes les contraintes : augmentez le retard toléré, relâchez le seuil de risque ou désactivez la contrainte probabiliste.")
+st.caption("Les paramètres de la barre latérale agissent sur ce bandeau et sur les onglets Carte, Recommandation, Scénarios, Conformité. L'onglet Navire et ports est une fiche fixe. Le premier calcul d'une combinaison peut prendre quelques secondes.")
 tabs = st.tabs(["Navire et ports", "Carte et routes", "Recommandation", "Scénarios et Pareto", "Flux d'information",
                 "Curseur temporel", "Contrefactuel et Shapley", "Conformité et alertes", "Graphe Neo4j"])
 
 
 def route_xy(c):
     return [c["legs"][0]["lat_a"]] + [l["lat_b"] for l in c["legs"]], [c["legs"][0]["lon_a"]] + [l["lon_b"] for l in c["legs"]]
-
-
-def delta(a, b, unit="", pct=False):
-    return f"{a - b:+.1f}{unit}"
 
 
 # ------------------------------------------------------------------ 1. Navire et ports
@@ -216,7 +227,7 @@ with tabs[3]:
         fig = go.Figure(go.Scatter(x=P["hours"], y=P["risk"] * 100, mode="markers", marker=dict(size=14, color=P["coal_t"], colorscale="Blues", showscale=True, colorbar=dict(title="Charbon (t)")),
                                    text=P["route"], hovertemplate="%{text}<br>%{x:.1f} h<br>%{y:.2f} % de risque"))
         fig.update_layout(height=380, xaxis_title="Durée (h)", yaxis_title="Risque moyen (%)", margin=dict(l=0, r=0, t=10, b=0)); st.plotly_chart(fig, width="stretch")
-        st.caption("Chaque point est non dominé : gagner sur un critère coûte sur un autre (méthode des sommes pondérées sur 15 jeux de poids).")
+        st.caption("Chaque point est non dominé : gagner sur un critère coûte sur un autre (méthode des sommes pondérées sur 34 jeux de poids).")
 
 # ------------------------------------------------------------------ 5. Flux d'information
 with tabs[4]:
