@@ -1,8 +1,10 @@
 """Copilote de navigation Titanic : tableau de bord d'aide à la décision (Streamlit + Neo4j + OR-Tools)."""
 import numpy as np, pandas as pd, plotly.graph_objects as go, streamlit as st
-from src import model as M, analysis as A, dataset as D
+import streamlit.components.v1 as components
+from src import model as M, analysis as A, dataset as D, story as ST
 from src.graph_store import GraphStore, QUERIES
 
+CO2_PER_T_COAL = 2.5
 INK, SEA, ICE, RED, BRASS, GREEN = "#12263A", "#1F6F8B", "#A9DDEB", "#C8452D", "#B38B3E", "#2E8B6A"
 st.set_page_config(page_title="Copilote Titanic", page_icon="🧭", layout="wide")
 st.markdown("""<style>
@@ -104,6 +106,11 @@ def cached_timeline(_g, techs):
     hrs = np.arange(8, 23.76, 0.5); return hrs, A.alert_timeline(_g, techs, hrs)
 
 
+@st.cache_data(show_spinner="Préparation du dessin…")
+def cached_story(_g, tol, eps, conf, vis, ukc):
+    return ST.render_html(ST.build_story(_g, tol, eps, conf, 3000, vis, ukc))
+
+
 res = cached_run(g, START, TECHS, W, T_H, TOL, EPS, CONF, COAL, VIS, CHANCE, UKC)
 hist_plan, hist_cand = cached_hist(g, START, TECHS, VIS, UKC)
 best = res["best"]
@@ -116,12 +123,14 @@ def delta(a, b, unit="", pct=False):
 
 # Bandeau de résultats : visible quel que soit l'onglet, se met à jour à chaque changement de paramètre
 if best:
-    b_ = st.columns(5)
+    b_ = st.columns(6)
     b_[0].metric("Route retenue", best["route"])
     b_[1].metric("Durée du plan", f"{best['hours']:.1f} h", delta(best["hours"], hist_plan["hours"], " h vs historique"), delta_color="inverse")
     b_[2].metric("Charbon du plan", f"{best['coal_t']:.0f} t", delta(best["coal_t"], hist_plan["coal_t"], " t"), delta_color="inverse")
     b_[3].metric("Risque du plan", f"{best['risk_mean'] * 100:.2f} %", f"{(best['risk_mean'] - hist_plan['risk_mean']) * 100:+.2f} pt vs historique", delta_color="inverse")
     b_[4].metric("Vitesse moyenne", f"{np.mean(best['speeds']):.1f} nœuds")
+    b_[5].metric("CO₂ émis (hyp.)", f"{best['coal_t'] * CO2_PER_T_COAL:,.0f} t".replace(",", " "), delta((best["coal_t"] - hist_plan["coal_t"]) * CO2_PER_T_COAL, 0, " t"), delta_color="inverse",
+                 help="Estimation : environ 2,5 t de CO₂ par tonne de charbon brûlé (hypothèse à justifier).")
 else:
     st.error("Aucun plan ne respecte toutes les contraintes : augmentez le retard toléré, relâchez le seuil de risque ou désactivez la contrainte probabiliste.")
 if best:
@@ -131,8 +140,17 @@ if best:
     elif np.mean(best["speeds"]) >= 22.5:
         st.info("Ce profil privilégie la vitesse maximale (23 nœuds). Augmentez le poids Carburant ou Sécurité, ou choisissez le profil Économique, pour voir la durée et le charbon bouger.")
 st.caption("Les paramètres de la barre latérale agissent sur ce bandeau et sur les onglets Carte, Recommandation, Scénarios, Conformité. L'onglet Navire et ports est une fiche fixe. Le premier calcul d'une combinaison peut prendre quelques secondes.")
-tabs = st.tabs(["Navire et ports", "Carte et routes", "Recommandation", "Scénarios et Pareto", "Flux d'information",
+tabs = st.tabs(["Rejouer la nuit", "Navire et ports", "Carte et routes", "Recommandation", "Scénarios et Pareto", "Flux d'information",
                 "Curseur temporel", "Contrefactuel et Shapley", "Conformité et alertes", "Graphe Neo4j"])
+
+
+story_tab, tabs = tabs[0], tabs[1:]
+with story_tab:
+    st.markdown("**Le 14 avril 1912, rejouée avec deux équipements.** Lancez la lecture : les messages de glace voyagent jusqu'au navire, la croyance du bord (zone colorée) évolue, et les deux Titanic suivent leur route.")
+    html_ = cached_story(g, TOL, EPS, CONF, VIS, UKC)          # HTML généré par notre code (données du projet uniquement)
+    if hasattr(st, "iframe"): st.iframe(html_, height=880)       # Streamlit récent
+    else: components.html(html_, height=880, scrolling=False)    # versions plus anciennes
+    st.caption("Dessin généré à partir du graphe (routes, tronçons, zones de glace, messages) et du solveur (plan du copilote). Position de l'iceberg fatal : validation uniquement. Glace réelle : un tirage aléatoire, invisible pour le bord.")
 
 
 def route_xy(c):
