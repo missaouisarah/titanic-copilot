@@ -10,7 +10,7 @@ def fresh():
 
 def test_default_and_modern():
     at = fresh(); assert not at.exception, at.exception
-    assert len(at.tabs) == 9
+    assert len(at.tabs) == 10
     at.radio(key="world").set_value("Monde moderne").run(); assert not at.exception, at.exception
 
 
