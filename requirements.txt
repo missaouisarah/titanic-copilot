@@ -1,0 +1,8 @@
+streamlit>=1.50
+neo4j>=5.20
+pandas>=2.0
+numpy>=1.26
+scipy>=1.11
+networkx>=3.2
+ortools>=9.9
+plotly>=5.20

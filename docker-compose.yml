@@ -1,0 +1,11 @@
+# Lancer Neo4j localement :  docker compose up -d
+# Interface : http://localhost:7474  (neo4j / titanic1912)
+services:
+  neo4j:
+    image: neo4j:5
+    ports: ["7474:7474", "7687:7687"]
+    environment:
+      NEO4J_AUTH: neo4j/titanic1912
+    volumes: ["neo4j_data:/data"]
+volumes:
+  neo4j_data:
