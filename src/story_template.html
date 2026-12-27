@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+*{box-sizing:border-box}
+body{margin:0;background:#06121f;color:#dbe7f3;font-family:'IBM Plex Sans',Arial,sans-serif}
+#app{display:grid;grid-template-columns:1fr 300px;gap:12px;padding:10px}
+#stage{position:relative;border-radius:10px;overflow:hidden;border:1px solid #1d3b57;background:#081a2c}
+svg{display:block;width:100%;height:auto}
+aside{display:flex;flex-direction:column;gap:10px}
+.card{background:#0b2036;border:1px solid #1d3b57;border-radius:8px;padding:10px 12px}
+.card h4{margin:0 0 6px;font-family:'Source Serif 4',Georgia,serif;font-size:15px;color:#fff;font-weight:700}
+#clock{font-family:'Source Serif 4',Georgia,serif;font-size:34px;color:#fff;font-weight:700;line-height:1}
+#day{font-size:12px;color:#8fb2cf;margin-top:2px}
+.bar{height:10px;border-radius:5px;background:#12304b;overflow:hidden;margin:3px 0 8px}
+.bar>div{height:100%;width:0;transition:width .15s}
+.lab{display:flex;justify-content:space-between;font-size:12.5px}
+#feed{max-height:190px;overflow:auto;font-size:12.5px;line-height:1.35}
+.msg{padding:5px 0;border-bottom:1px solid #16314b}
+.ok{color:#5be3bf}.ko{color:#ff7b5c}
+#controls{grid-column:1/3;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0b2036;border:1px solid #1d3b57;border-radius:8px;padding:8px 12px}
+button{background:#12304b;color:#dbe7f3;border:1px solid #2a5075;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+button.on{background:#1f6f8b;border-color:#59b7d6;color:#fff}
+input[type=range]{flex:1;min-width:200px;accent-color:#59b7d6}
+label{font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer}
+.legend{font-size:12px;color:#9db9d1;line-height:1.7}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#verdict{font-size:13px;line-height:1.45}
+@media(max-width:900px){#app{grid-template-columns:1fr}#controls{grid-column:1}}
+</style></head><body>
+<div id="app">
+  <div id="stage"><svg id="map" viewBox="0 0 1000 672" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <aside>
+    <div class="card"><div id="clock">--</div><div id="day"></div></div>
+    <div class="card"><h4>Risque de collision à 22,5 nœuds</h4>
+      <div class="lab"><span style="color:#ff9a7a">Équipement 1912</span><span id="vh">0 %</span></div><div class="bar"><div id="bh" style="background:#e8643c"></div></div>
+      <div class="lab"><span style="color:#5be3bf">Équipement moderne</span><span id="vm">0 %</span></div><div class="bar"><div id="bm" style="background:#2ec4a6"></div></div>
+      <div style="font-size:11.5px;color:#8fb2cf">Estimation du bord sur les 200 prochains milles.</div></div>
+    <div class="card"><h4>Messages de glace</h4><div id="feed"></div></div>
+    <div class="card legend"><h4>Légende</h4>
+      <div><span class="dot" style="background:#e8643c"></span>Titanic, monde 1912</div>
+      <div><span class="dot" style="background:#2ec4a6"></span>Titanic avec copilote moderne</div>
+      <div><span class="dot" style="background:#e8f6ff"></span>Iceberg (invisible pour le bord au-delà de sa détection)</div>
+      <div><span class="dot" style="background:#59b7d6;opacity:.5"></span>Zone où le bord croit que la glace se trouve</div>
+      <div style="font-size:11px">Échelle des détections exagérée pour la lisibilité.</div></div>
+    <div class="card" id="verdict"></div>
+  </aside>
+  <div id="controls">
+    <button id="play">▶ Lecture</button>
+    <input id="slider" type="range" min="8" max="25" step="0.05" value="8">
+    <button class="spd on" data-s="1">×1</button><button class="spd" data-s="2">×2</button><button class="spd" data-s="4">×4</button>
+    <span style="width:10px"></span>
+    <button class="wd on" data-w="both">Comparer</button><button class="wd" data-w="h">1912</button><button class="wd" data-w="m">Moderne</button>
+    <label><input type="checkbox" id="truth" checked> Montrer la glace réelle</label>
+    <label><input type="checkbox" id="others" checked> Autres routes</label>
+  </div>
+</div>
+<script>
+const D = __DATA__;
+const NS = "http://www.w3.org/2000/svg", Wd = 1000, Ht = 672, L = D.win;
+const X = lon => (lon - L.lon0) / (L.lon1 - L.lon0) * Wd, Y = lat => (L.lat1 - lat) / (L.lat1 - L.lat0) * Ht;
+const sx = Wd / (L.lon1 - L.lon0), sy = Ht / (L.lat1 - L.lat0);
+const svg = document.getElementById("map");
+function el(tag, a, parent) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; }
+const HC = "#e8643c", MC = "#2ec4a6", ICE = "#e8f6ff";
+const fmt = h => { const d = h >= 24; h = ((h % 24) + 24) % 24; const m = Math.round((h - Math.floor(h)) * 60); const hh = Math.floor(h) + (m === 60 ? 1 : 0); return String(hh % 24).padStart(2, "0") + " h " + String(m % 60).padStart(2, "0"); };
+
+// ---------- décor ----------
+const defs = el("defs", {});
+const lg = el("linearGradient", {id: "sea", x1: 0, y1: 0, x2: 0, y2: 1}, defs);
+el("stop", {offset: "0%", "stop-color": "#0a2540"}, lg); el("stop", {offset: "100%", "stop-color": "#061729"}, lg);
+const rg = el("radialGradient", {id: "cloudH"}, defs); el("stop", {offset: "0%", "stop-color": "#e8643c", "stop-opacity": .30}, rg); el("stop", {offset: "100%", "stop-color": "#e8643c", "stop-opacity": 0}, rg);
+const rg2 = el("radialGradient", {id: "cloudM"}, defs); el("stop", {offset: "0%", "stop-color": "#2ec4a6", "stop-opacity": .34}, rg2); el("stop", {offset: "100%", "stop-color": "#2ec4a6", "stop-opacity": 0}, rg2);
+el("rect", {x: 0, y: 0, width: Wd, height: Ht, fill: "url(#sea)"});
+for (let lon = Math.ceil(L.lon0); lon <= L.lon1; lon += 2) { el("line", {x1: X(lon), y1: 0, x2: X(lon), y2: Ht, stroke: "#17395a", "stroke-width": .7}); const t = el("text", {x: X(lon) + 4, y: Ht - 6, fill: "#4f7799", "font-size": 11}); t.textContent = Math.abs(lon) + "°O"; }
+for (let lat = Math.ceil(L.lat0); lat <= L.lat1; lat += 1) { el("line", {x1: 0, y1: Y(lat), x2: Wd, y2: Y(lat), stroke: "#17395a", "stroke-width": .7}); const t = el("text", {x: 6, y: Y(lat) - 4, fill: "#4f7799", "font-size": 11}); t.textContent = lat + "°N"; }
+const gZones = el("g", {}), gOthers = el("g", {}), gBergs = el("g", {}), gRoutes = el("g", {}), gNodes = el("g", {}), gDyn = el("g", {});
+D.zones.forEach(z => el("rect", {x: X(z.lon_min), y: Y(z.lat_max), width: (z.lon_max - z.lon_min) * sx, height: (z.lat_max - z.lat_min) * sy, fill: "#59b7d6", "fill-opacity": .06, stroke: "#59b7d6", "stroke-opacity": .25, "stroke-dasharray": "4 4"}, gZones));
+const pts = r => r.pts.map(p => X(p[1]) + "," + Y(p[0])).join(" ");
+D.routes.forEach(r => {
+  if (r.kind === "alt") el("polyline", {points: pts(r), fill: "none", stroke: "#6f93b3", "stroke-width": 1.3, "stroke-opacity": .5, "stroke-dasharray": "2 5"}, gOthers);
+});
+D.routes.forEach(r => {
+  if (r.kind === "hist" || r.kind === "both") el("polyline", {points: pts(r), fill: "none", stroke: HC, "stroke-width": 3, "stroke-opacity": .8}, gRoutes);
+  if (r.kind === "modern" || r.kind === "both") { const p = el("polyline", {points: pts(r), fill: "none", stroke: MC, "stroke-width": 3, "stroke-opacity": .9, "stroke-dasharray": "10 6"}, gRoutes); p.innerHTML = '<animate attributeName="stroke-dashoffset" from="32" to="0" dur="1.2s" repeatCount="indefinite"/>'; }
+});
+const key = {CORNER: "Le Corner", COLL: "Collision (reconstituée)", NANT: "Nantucket"};
+D.nodes.forEach(n => { const major = !!key[n.id]; el("circle", {cx: X(n.lon), cy: Y(n.lat), r: major ? 5.5 : 3, fill: major ? "#fff" : "#9fc4e0", "fill-opacity": major ? 1 : .75, stroke: "#06121f", "stroke-width": 1}, gNodes);
+  if (major) { const left = n.id === "COLL"; const t = el("text", {x: X(n.lon) + (left ? -10 : 9), y: Y(n.lat) + (left ? 22 : -8), fill: "#fff", "font-size": 12, "font-weight": 600, "text-anchor": left ? "end" : "start"}, gNodes); t.textContent = key[n.id]; } });
+// icebergs réels (cachés au bord)
+const bergEls = D.bergs.map(b => { const x = X(b[1]), y = Y(b[0]), s = 2.2 + (Math.abs(b[0] * 977 + b[1] * 331) % 2.2);
+  const p = el("polygon", {points: `${x - s},${y + s * .6} ${x - s * .5},${y - s} ${x + s * .4},${y - s * .7} ${x + s},${y + s * .6}`, fill: ICE, "fill-opacity": .5, stroke: "#bfe3f5", "stroke-width": .6}, gBergs); return {x, y, p}; });
+const fx = X(D.fatal[1]), fy = Y(D.fatal[0]);
+const fatal = el("polygon", {points: `${fx - 10},${fy + 7} ${fx - 5},${fy - 11} ${fx + 4},${fy - 8} ${fx + 11},${fy + 7}`, fill: ICE, stroke: "#fff", "stroke-width": 1.3}, gBergs);
+const fatalLab = el("text", {x: fx + 16, y: fy - 14, fill: "#fff", "font-size": 12, "font-weight": 600}, gBergs); fatalLab.textContent = "L'iceberg";
+
+// ---------- éléments dynamiques ----------
+const cloudH = el("ellipse", {fill: "url(#cloudH)", stroke: HC, "stroke-opacity": .5, "stroke-dasharray": "5 4", "stroke-width": 1.2}, gDyn);
+const cloudM = el("ellipse", {fill: "url(#cloudM)", stroke: MC, "stroke-opacity": .6, "stroke-dasharray": "5 4", "stroke-width": 1.2}, gDyn);
+const trailH = el("polyline", {fill: "none", stroke: HC, "stroke-width": 2.2, "stroke-opacity": .9}, gDyn);
+const trailM = el("polyline", {fill: "none", stroke: MC, "stroke-width": 2.2, "stroke-opacity": .9}, gDyn);
+const gPulse = el("g", {}, gDyn), gRing = el("g", {}, gDyn);
+function makeShip(color) {
+  const g = el("g", {}, gDyn);
+  el("path", {d: "M-15,-5.5 L9,-5.5 L18,0 L9,5.5 L-15,5.5 Z", fill: color, stroke: "#fff", "stroke-width": 1.1}, g);
+  el("rect", {x: -9, y: -3, width: 14, height: 6, fill: "#fff", "fill-opacity": .85, rx: 1}, g);
+  [-6, -2, 2, 6].forEach(x => el("rect", {x: x - 1, y: -7.2, width: 2, height: 3, fill: "#222"}, g));
+  return g;
+}
+const shipH = makeShip(HC), shipM = makeShip(MC);
+const burst = el("g", {}, gDyn); const bc = el("circle", {r: 0, fill: "none", stroke: "#ffd166", "stroke-width": 3}, burst), bt = el("text", {fill: "#ffd166", "font-size": 15, "font-weight": 700, "text-anchor": "middle"}, burst);
+bt.textContent = "COLLISION";
+const ringH = el("circle", {r: 8, fill: "none", stroke: HC, "stroke-width": 1.4, "stroke-opacity": .8}, gRing), ringM = el("circle", {r: 24, fill: "none", stroke: MC, "stroke-width": 1.4, "stroke-opacity": .8, "stroke-dasharray": "3 3"}, gRing);
+
+// ---------- état ----------
+let t = D.t0, playing = false, speed = 1, world = "both", last = 0;
+const idx = tt => Math.max(0, Math.min(D.hist.lat.length - 1, Math.round((tt - D.t0) / D.dt)));
+const pos = (S, i) => [X(S.lon[i]), Y(S.lat[i])];
+function heading(S, i) { const a = pos(S, Math.max(0, i - 2)), b = pos(S, Math.min(S.lat.length - 1, i + 2)); return Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; }
+function interp(arr, hours, tt) { if (tt <= hours[0]) return arr[0]; for (let i = 1; i < hours.length; i++) if (tt <= hours[i]) { const f = (tt - hours[i - 1]) / (hours[i] - hours[i - 1]); return arr[i - 1] + f * (arr[i] - arr[i - 1]); } return arr[arr.length - 1]; }
+const bel = (B, tt) => B[Math.max(0, Math.min(B.length - 1, Math.round((tt - 8) / 0.25)))];
+function setCloud(e, b, show) { const cx = X(b[1]), cy = Y(b[0]); e.setAttribute("cx", cx); e.setAttribute("cy", cy); e.setAttribute("rx", 2 * b[3] * sx); e.setAttribute("ry", 2 * b[2] * sy); e.setAttribute("opacity", show ? 1 : 0); }
+const feed = document.getElementById("feed");
+
+function update() {
+  const i = idx(t), showH = world !== "m", showM = world !== "h";
+  const ph = pos(D.hist, i), pm = pos(D.modern, i);
+  if (world === "both") { ph[1] += 6; pm[1] -= 6; }
+  shipH.setAttribute("transform", `translate(${ph[0]},${ph[1]}) rotate(${heading(D.hist, i)}) scale(1.15)`); shipH.setAttribute("opacity", showH ? 1 : 0);
+  shipM.setAttribute("transform", `translate(${pm[0]},${pm[1]}) rotate(${heading(D.modern, i)}) scale(1.15)`); shipM.setAttribute("opacity", showM ? 1 : 0);
+  const tr = S => { let s = []; for (let k = 0; k <= i; k += 2) s.push(pos(S, k).join(",")); return s.join(" "); };
+  trailH.setAttribute("points", showH ? tr(D.hist) : ""); trailM.setAttribute("points", showM ? tr(D.modern) : "");
+  setCloud(cloudH, bel(D.belief.h, t), showH); setCloud(cloudM, bel(D.belief.m, t), showM);
+  ringH.setAttribute("cx", ph[0]); ringH.setAttribute("cy", ph[1]); ringH.setAttribute("opacity", showH ? 1 : 0);
+  ringM.setAttribute("cx", pm[0]); ringM.setAttribute("cy", pm[1]); ringM.setAttribute("opacity", showM ? 1 : 0);
+  // icebergs : visibles seulement dans le rayon de détection (exagéré), sinon ombre discrète si « glace réelle » cochée
+  const truth = document.getElementById("truth").checked;
+  bergEls.forEach(b => { const dh = Math.hypot(b.x - ph[0], b.y - ph[1]), dm = Math.hypot(b.x - pm[0], b.y - pm[1]);
+    const seenH = showH && dh < 9, seenM = showM && dm < 24;
+    b.p.setAttribute("fill-opacity", seenH || seenM ? 1 : (truth ? .38 : 0)); b.p.setAttribute("stroke-opacity", seenH || seenM ? 1 : (truth ? .5 : 0));
+    b.p.setAttribute("stroke", seenM && !seenH ? MC : "#bfe3f5"); });
+  fatal.setAttribute("opacity", truth || (showH && Math.hypot(fx - ph[0], fy - ph[1]) < 30) ? 1 : 0); fatalLab.setAttribute("opacity", truth ? 1 : 0);
+  // messages (paquets d'information)
+  gPulse.innerHTML = ""; let feedHTML = "";
+  D.warnings.forEach(w => {
+    if (t < w.t) return;
+    const wx = X(w.lon), wy = Y(w.lat), age = t - w.t, lostH = w.t_cap === null;
+    const okH = !lostH, hq = showH && ph, mq = showM && pm;
+    [[showH, ph, HC, !lostH], [showM, pm, MC, true]].forEach(([sh, p, col, ok]) => {
+      if (!sh || age > 0.9) return;
+      const f = Math.min(1, age / 0.5), px = wx + (p[0] - wx) * f, py = wy + (p[1] - wy) * f;
+      const stop = (!ok && f > 0.9); const c = stop ? "#ff4d4d" : col;
+      el("line", {x1: wx, y1: wy, x2: px, y2: py, stroke: c, "stroke-width": 1.6, "stroke-opacity": .75, "stroke-dasharray": "3 4"}, gPulse);
+      el("circle", {cx: px, cy: py, r: 6, fill: c, stroke: "#fff", "stroke-width": 1.2}, gPulse);
+      if (f < 0.98 && col === (showH && !showM ? HC : MC)) { const lb = el("text", {x: px + 9, y: py - 8, fill: "#fff", "font-size": 11}, gPulse); lb.textContent = w.sender; }
+      if (stop) { const x = el("text", {x: p[0] + 10, y: p[1] - 14, fill: "#ff6b6b", "font-size": 18, "font-weight": 700}, gPulse); x.textContent = "✗ perdu"; }
+    });
+    const age_s = fmt(w.t);
+    const hTxt = lostH ? `<span class="ko">1912 : jamais transmis au capitaine</span>` : `<span class="ok">1912 : au capitaine à ${fmt(w.t_cap)}</span>`;
+    feedHTML = `<div class="msg"><b>${w.sender}</b> · ${age_s}<br>${w.text}<br>${hTxt}<br><span class="ok">Moderne : transmis immédiatement</span></div>` + feedHTML;
+  });
+  feed.innerHTML = feedHTML || '<span style="color:#8fb2cf">Aucun message reçu pour l\'instant.</span>';
+  // collision
+  const tc = D.hist.t_coll, hit = showH && t >= tc;
+  if (hit) { const f = Math.min(1, (t - tc) / 0.5); bc.setAttribute("r", 8 + 46 * f); bc.setAttribute("cx", ph[0]); bc.setAttribute("cy", ph[1]); bc.setAttribute("stroke-opacity", 1 - 0.5 * f); bt.setAttribute("x", ph[0]); bt.setAttribute("y", ph[1] - 62); burst.setAttribute("opacity", 1); } else burst.setAttribute("opacity", 0);
+  // horloge et jauges
+  document.getElementById("clock").textContent = fmt(t); document.getElementById("day").textContent = (t >= 24 ? "15" : "14") + " avril 1912 · heure de bord (modèle)";
+  const ah = interp(D.alert.h, D.alert.hours, t) * 100, am = interp(D.alert.m, D.alert.hours, t) * 100;
+  document.getElementById("vh").textContent = ah.toFixed(1) + " %"; document.getElementById("vm").textContent = am.toFixed(1) + " %";
+  document.getElementById("bh").style.width = Math.min(100, ah / 8 * 100) + "%"; document.getElementById("bm").style.width = Math.min(100, am / 8 * 100) + "%";
+  document.getElementById("slider").value = t;
+}
+function verdict() {
+  const m = D.modern; document.getElementById("verdict").innerHTML = `<h4>Verdict du copilote</h4>
+   En 1912, le navire fonce à 22,5 nœuds et heurte l'iceberg vers ${fmt(D.hist.t_coll)}.<br>
+   Avec les outils modernes, il choisit la route <b>${m.route}</b>, passe à <b>${m.min_dist_nm} nm</b> de l'iceberg fatal, pour un retard d'arrivée de <b>${m.arrival_extra_h >= 0 ? "+" : ""}${m.arrival_extra_h} h</b>${m.coal_t ? " et " + m.coal_t + " t de charbon sur la fin du trajet" : ""}.`;
+}
+function loop(ts) { if (playing) { if (last) { t += (ts - last) / 1000 * 0.55 * speed; if (t >= D.t1) { t = D.t1; playing = false; document.getElementById("play").textContent = "▶ Rejouer"; } update(); } last = ts; requestAnimationFrame(loop); } }
+document.getElementById("play").onclick = e => { if (t >= D.t1) t = D.t0; playing = !playing; last = 0; e.target.textContent = playing ? "⏸ Pause" : "▶ Lecture"; if (playing) requestAnimationFrame(loop); };
+document.getElementById("slider").oninput = e => { t = parseFloat(e.target.value); update(); };
+document.querySelectorAll(".spd").forEach(b => b.onclick = () => { speed = +b.dataset.s; document.querySelectorAll(".spd").forEach(x => x.classList.toggle("on", x === b)); });
+document.querySelectorAll(".wd").forEach(b => b.onclick = () => { world = b.dataset.w; document.querySelectorAll(".wd").forEach(x => x.classList.toggle("on", x === b)); update(); });
+document.getElementById("truth").onchange = update;
+document.getElementById("others").onchange = e => gOthers.setAttribute("opacity", e.target.checked ? 1 : 0);
+verdict(); update();
+</script></body></html>
