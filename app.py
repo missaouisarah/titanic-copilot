@@ -70,7 +70,8 @@ with st.sidebar:
     EPS = st.slider("Seuil de risque de collision (%)", 0.2, 5.0, 2.0, 0.1) / 100
     CONF = st.slider("Niveau de confiance (%)", 50, 99, 90) / 100
     COAL = st.number_input("Charbon disponible (t)", 1000, 6000, 3000 if START == "CORNER" else 5600, 100)
-    VIS_LBL = st.selectbox("Visibilité", ["Nuit noire, mer calme (14 avril 1912)", "Jour clair"])
+    VIS_LBL = st.selectbox("Visibilité", ["Nuit noire, mer calme (14 avril 1912)", "Jour clair"],
+                           help="Agit sur la distance de détection des icebergs, donc sur le RISQUE affiché. Le plan (vitesses, route) ne change que si le risque pèse assez dans le choix.")
     VIS = M.VIS_NIGHT if VIS_LBL.startswith("Nuit") else M.VIS_DAY
     UKC = st.slider("Marge sous quille (m)", 0.0, 3.0, 1.0, 0.1)
 
@@ -123,6 +124,12 @@ if best:
     b_[4].metric("Vitesse moyenne", f"{np.mean(best['speeds']):.1f} nœuds")
 else:
     st.error("Aucun plan ne respecte toutes les contraintes : augmentez le retard toléré, relâchez le seuil de risque ou désactivez la contrainte probabiliste.")
+if best:
+    deadline_h = hist_plan["hours"] + TOL
+    if best["hours"] >= deadline_h - 0.15:
+        st.info(f"Échéance atteinte : le plan utilise tout le retard toléré (+{TOL:g} h). Il ne peut plus ralentir. Augmentez « Retard maximal toléré » pour économiser du charbon.")
+    elif np.mean(best["speeds"]) >= 22.5:
+        st.info("Ce profil privilégie la vitesse maximale (23 nœuds). Augmentez le poids Carburant ou Sécurité, ou choisissez le profil Économique, pour voir la durée et le charbon bouger.")
 st.caption("Les paramètres de la barre latérale agissent sur ce bandeau et sur les onglets Carte, Recommandation, Scénarios, Conformité. L'onglet Navire et ports est une fiche fixe. Le premier calcul d'une combinaison peut prendre quelques secondes.")
 tabs = st.tabs(["Navire et ports", "Carte et routes", "Recommandation", "Scénarios et Pareto", "Flux d'information",
                 "Curseur temporel", "Contrefactuel et Shapley", "Conformité et alertes", "Graphe Neo4j"])
