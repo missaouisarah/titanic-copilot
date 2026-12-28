@@ -3,6 +3,9 @@
 Tableau de bord d'aide à la décision : graphe de connaissances **Neo4j** + optimisation **OR-Tools (CP-SAT)** + interface **Streamlit**.
 Question de recherche : *quelle est la plus petite intervention, parmi celles que permettent nos connaissances actuelles, qui aurait évité la catastrophe, et à quel coût en temps et en carburant ?*
 
+# Lien vers le Dashboard : 
+https://titanic-copilot-rdmjgwpaoqgchjtgftxm7d.streamlit.app/
+
 ## Lancer le projet
 
 ```bash
